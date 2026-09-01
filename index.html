@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>完美A4列印版 - 4合1桌遊生成器</title>
+    <style>
+        /* 強制瀏覽器列印出背景顏色與漸層 (超級重要) */
+        * {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+            color-adjust: exact !important;
+        }
+
+        /* 螢幕預覽用樣式 */
+        body { font-family: 'Helvetica Neue', Arial, '微軟正黑體', sans-serif; background: #eef2f3; margin: 0; padding: 20px 0; text-align: center; }
+        .ui-container { max-width: 900px; margin: 0 auto 30px auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 8px 20px rgba(0,0,0,0.1); }
+        h1 { color: #2c3e50; margin-bottom: 20px; font-size: 28px; font-weight: 900; }
+        select { padding: 12px; font-size: 18px; font-weight: bold; border-radius: 8px; border: 2px solid #3498db; cursor: pointer; width: 100%; max-width: 450px; margin-bottom: 20px; background: #fdfdfd; }
+        .buttons { display: flex; justify-content: center; gap: 15px; margin-bottom: 10px; flex-wrap: wrap; }
+        button { padding: 14px 28px; font-size: 18px; font-weight: 900; border: none; border-radius: 8px; cursor: pointer; color: white; transition: 0.2s; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
+        .btn-preview { background-color: #27ae60; } .btn-preview:hover { background-color: #2ecc71; transform: translateY(-2px); }
+        .btn-pdf { background-color: #e74c3c; } .btn-pdf:hover { background-color: #c0392b; transform: translateY(-2px); }
+
+        /* A4 頁面與卡牌物理尺寸設定 */
+        #print-area { display: flex; flex-direction: column; align-items: center; }
+        .a4-page {
+            width: 210mm;
+            height: 297mm; /* 標準 A4 高度 */
+            padding: 16.5mm 10.5mm; /* 完美置中：上下餘 33mm, 左右餘 21mm */
+            box-sizing: border-box;
+            background: white;
+            display: flex;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            margin-bottom: 20px; /* 預覽間距 */
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2); /* 預覽陰影 */
+        }
+        
+        .card { 
+            width: 63mm; 
+            height: 88mm; 
+            box-sizing: border-box; 
+            border: 1px dashed #000; /* 高對比黑色裁切線 */
+            position: relative; 
+            overflow: hidden; 
+            margin: 0; 
+            padding: 3mm; 
+            background-color: white;
+        }
+        .inner-border { width: 100%; height: 100%; border: 2.5px solid rgba(255,255,255,0.85); border-radius: 8px; position: relative; }
+        
+        /* 內部內容排版 */
+        .center-content { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 2; padding: 10px; box-sizing: border-box; gap: 4px; }
+        .huge-val { font-size: 48pt; font-weight: 900; line-height: 1; text-align: center; margin: 0; padding: 0; letter-spacing: -1px; }
+        .huge-val.small-text { font-size: 28pt; line-height: 1.1; }
+        .huge-val.medium-text { font-size: 36pt; }
+        .center-icon { font-size: 46pt; line-height: 1; margin: 0; padding: 0; filter: drop-shadow(0px 4px 6px rgba(0,0,0,0.4)); }
+        .corner-tl { position: absolute; top: 2mm; left: 3mm; font-size: 18pt; font-weight: 900; z-index: 2; }
+        .corner-br { position: absolute; bottom: 2mm; right: 3mm; font-size: 18pt; font-weight: 900; transform: rotate(180deg); z-index: 2; }
+        .center-circle { position: absolute; width: 48mm; height: 48mm; background: rgba(255,255,255,0.15); border-radius: 50%; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1; border: 3px solid rgba(255,255,255,0.3); }
+
+        /* 文字樣式 */
+        .shadow-txt { text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0px 4px 8px rgba(0,0,0,0.8); color: white; }
+        .no-shadow { text-shadow: none; }
+        
+        .txt-white { color: #ffffff !important; } 
+        .txt-black { color: #111111 !important; } 
+        .txt-red { color: #d32f2f !important; } 
+        .txt-blue { color: #1976d2 !important; } 
+        .txt-orange { color: #e67e22 !important; } 
+        .txt-green { color: #27ae60 !important; }
+
+        /* 專屬 6 跟 9 的底部黑色底線標記 */
+        .ul-69 {
+            text-decoration: underline;
+            text-decoration-color: #000 !important;
+            text-decoration-thickness: 0.12em;
+            text-underline-offset: 0.1em;
+        }
+
+        /* 色彩庫 */
+        .bg-red { background: radial-gradient(circle, #ff4757, #c0392b); } 
+        .bg-blue { background: radial-gradient(circle, #2e86de, #2980b9); } 
+        .bg-green { background: radial-gradient(circle, #2ed573, #27ae60); } 
+        .bg-yellow { background: radial-gradient(circle, #fbc531, #e1b12c); } 
+        .bg-orange { background: radial-gradient(circle, #ffa502, #e67e22); } 
+        .bg-pink { background: radial-gradient(circle, #ff9ff3, #d81b60); } 
+        .bg-dark { background: radial-gradient(circle, #34495e, #1a252f); } 
+        .bg-gold { background: radial-gradient(circle, #ffc107, #ff8f00); } 
+        .bg-silver { background: radial-gradient(circle, #ced6e0, #747d8c); } 
+        .bg-solid-white { background: #ffffff; border: 2.5px solid #ccc; } 
+        .bg-solid-black { background: #111111; }
+
+        /* ===== 絕對列印規則 (Print CSS) ===== */
+        @page {
+            size: A4 portrait; /* 強制 A4 尺寸 */
+            margin: 0;         /* 移除瀏覽器預設的邊距與頁首頁尾 */
+        }
+        @media print {
+            body { background: white; padding: 0; }
+            .ui-container { display: none !important; } /* 隱藏控制面板 */
+            .a4-page {
+                box-shadow: none; /* 移除預覽陰影 */
+                margin: 0;        /* 移除預覽間距 */
+                page-break-after: always; /* 每頁A4印完強制換頁 */
+                page-break-inside: avoid;
+            }
+            .a4-page:last-of-type {
+                page-break-after: auto; /* 最後一頁不要再換頁，消滅空白頁 */
+            }
+        }
+    </style>
+</head>
+<body>
+
+<!-- UI 控制區 (列印時會自動隱藏) -->
+<div class="ui-container">
+    <h1>🎲 精簡版 4合1 桌遊生成器</h1>
+    <select id="game-select">
+        <option value="" disabled selected>-- 選擇要生成的遊戲卡牌 --</option>
+        <option value="uno">1. UNO 色彩對戰 (108張) - 包含 6,9 底線標記</option>
+        <option value="poker">2. 四色大字撲克牌 (54張) - 包含 6,9 底線標記 (黑換黃)</option>
+        <option value="sushi">3. 壽司風向球 (108張) - 巨大壽司</option>
+        <option value="rummy">4. 拉米數字牌 (106張) - 包含 6,9 底線標記 (黑換綠)</option>
+    </select>
+    
+    <div class="buttons">
+        <button class="btn-preview" onclick="generateCards()">👁️ 1. 產生卡牌</button>
+        <button class="btn-pdf" onclick="window.print()">🖨️ 2. 儲存為完美 PDF</button>
+    </div>
+</div>
+
+<div id="print-area">
+    <!-- 卡牌將被插入此處 -->
+</div>
+
+<script>
+    // 專門處理 6 與 9 加底線的函數
+    function f69(val) {
+        return (val === '6' || val === '9') ? `<span class="ul-69">${val}</span>` : val;
+    }
+
+    function createCard(centerText, icon, cornerText, bgClass, customTxtClass = "") {
+        let hasCircle = bgClass.includes('bg-') && !bgClass.includes('solid');
+        let circleHtml = hasCircle ? `<div class="center-circle"></div>` : "";
+        let isLightBg = bgClass.includes('solid-white') || bgClass.includes('yellow');
+        let textClass = customTxtClass ? `${customTxtClass} no-shadow` : (isLightBg ? 'no-shadow txt-black' : 'shadow-txt txt-white');
+        
+        // 解析字數長短，若裡面有 span 標籤(例如 6 或 9)，直接算短字串
+        let rawTextLen = centerText.replace(/<[^>]*>?/gm, '').length;
+        let sizeClass = rawTextLen >= 4 ? 'small-text' : (rawTextLen === 3 ? 'medium-text' : '');
+        
+        let iconHtml = icon ? `<div class="center-icon ${textClass}">${icon}</div>` : "";
+        let textHtml = centerText ? `<div class="huge-val ${sizeClass} ${textClass}">${centerText}</div>` : "";
+
+        return `
+        <div class="card ${bgClass}">
+            <div class="inner-border" style="${!hasCircle ? 'border:none;' : ''}">
+                ${circleHtml}
+                <div class="corner-tl ${textClass}">${cornerText}</div>
+                <div class="center-content">${textHtml}${iconHtml}</div>
+                <div class="corner-br ${textClass}">${cornerText}</div>
+            </div>
+        </div>`;
+    }
+
+    function renderIntoPages(deckArray) {
+        let remainder = deckArray.length % 9;
+        if (remainder !== 0) {
+            let needed = 9 - remainder;
+            for (let i = 0; i < needed; i++) {
+                deckArray.push(createCard('', '', '', 'bg-solid-white')); // 補白卡填滿版面
+            }
+        }
+        let finalHtml = '';
+        for (let i = 0; i < deckArray.length; i += 9) {
+            finalHtml += `<div class="a4-page">${deckArray.slice(i, i + 9).join('')}</div>`;
+        }
+        return finalHtml;
+    }
+
+    const games = {
+        uno: () => {
+            let deck = [createCard('UNO', '', '牌', 'bg-dark', 'txt-white')];
+            const colors = ['bg-red', 'bg-blue', 'bg-green', 'bg-yellow'];
+            colors.forEach(col => {
+                deck.push(createCard('0', '', '0', col));
+                for(let i=1; i<=9; i++) { 
+                    // 加上 6 跟 9 的底線處理
+                    let displayV = f69(i.toString());
+                    deck.push(createCard(displayV, '', displayV, col)); 
+                    deck.push(createCard(displayV, '', displayV, col)); 
+                }
+                for(let i=0; i<2; i++) {
+                    deck.push(createCard('禁止', '⛔', '🚫', col));
+                    deck.push(createCard('迴轉', '🔄', '🔄', col));
+                    deck.push(createCard('+2', '✌️', '+2', col));
+                }
+            });
+            for(let i=0; i<4; i++) { 
+                deck.push(createCard('轉色', '🌈', '🎨', 'bg-dark', 'txt-white'));
+                deck.push(createCard('+4', '✨', '+4', 'bg-dark', 'txt-white'));
+            }
+            return renderIntoPages(deck);
+        },
+        poker: () => {
+            let deck = [createCard('撲克', '♠', '牌', 'bg-yellow', 'txt-black')];
+            const suits = [
+                // 將黑色 (黑桃) 改為黃色 bg-yellow，字體配合為 txt-black
+                {s:'♠', c:'bg-yellow', t:'txt-black'}, 
+                {s:'♥', c:'bg-red', t:'txt-white'}, 
+                {s:'♦', c:'bg-blue', t:'txt-white'}, 
+                {s:'♣', c:'bg-green', t:'txt-white'}
+            ];
+            const vals = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+            suits.forEach(suit => { 
+                vals.forEach(v => {
+                    // 加上 6 跟 9 的底線處理
+                    let displayV = f69(v);
+                    deck.push(createCard(displayV, suit.s, displayV, suit.c, suit.t));
+                }); 
+            });
+            deck.push(createCard('JOKER', '🤡', '★', 'bg-solid-white', 'txt-black'));
+            deck.push(createCard('JOKER', '🤡', '★', 'bg-solid-white', 'txt-red'));
+            return renderIntoPages(deck);
+        },
+        sushi: () => {
+            let deck = [createCard('壽司', '🍣', '牌', 'bg-orange', 'txt-white')];
+            const sushis = [
+                {n:'天婦羅',i:'🍤',c:14, bg:'bg-yellow'}, {n:'生魚片',i:'🐟',c:14, bg:'bg-blue'}, {n:'餃子',i:'🥟',c:14, bg:'bg-green'},
+                {n:'壽司卷',i:'🍘',c:26, bg:'bg-red'}, {n:'握壽司',i:'🍣',c:30, bg:'bg-orange'}, {n:'布丁',i:'🍮',c:10, bg:'bg-pink'}
+            ];
+            sushis.forEach(s => {
+                for(let i=0; i<s.c; i++) deck.push(createCard(s.n, s.i, '🥢', s.bg, 'txt-white'));
+            });
+            return renderIntoPages(deck);
+        },
+        rummy: () => {
+            let deck = [createCard('拉米', '', '牌', 'bg-dark', 'txt-white')];
+            // 將黑色卡牌 (bg-solid-black) 替換為綠色 (bg-green)
+            const styles = ['bg-green', 'bg-red', 'bg-blue', 'bg-orange'];
+            styles.forEach(bg => {
+                for(let i=1; i<=13; i++) {
+                    // 加上 6 跟 9 的底線處理
+                    let displayV = f69(i.toString());
+                    deck.push(createCard(displayV, '', 'Rummy', bg));
+                    deck.push(createCard(displayV, '', 'Rummy', bg));
+                }
+            });
+            deck.push(createCard('JOKER', '😊', '★', 'bg-solid-white', 'txt-red'));
+            // 配合黑色換綠色，將第二張笑臉文字從 txt-black 換成 txt-green 保持一致性
+            deck.push(createCard('JOKER', '😊', '★', 'bg-solid-white', 'txt-green'));
+            return renderIntoPages(deck);
+        }
+    };
+
+    function generateCards() {
+        const selected = document.getElementById('game-select').value;
+        if (!selected) { alert('請先選擇一款遊戲喔！'); return; }
+        document.getElementById('print-area').innerHTML = games[selected]();
+    }
+</script>
+</body>
+</html>
